@@ -64,6 +64,11 @@ remote), `+ssh` logs a warning and falls back to `TERM=xterm-256color`,
 which is a widely-supported entry that preserves color and most
 terminal capabilities on the remote.
 
+The install is skipped when `ssh` won't open a remote terminal, since
+that's the only place `TERM` is used: for example, `ssh host cmd`
+without `-t`, `ssh -N`, `ssh -W`, or `SessionType none` in your ssh
+config.
+
 Disable with `--terminfo=false`.
 
 ### Install Cache
