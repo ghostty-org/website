@@ -33,12 +33,11 @@ depending on the tiling window manager you are using.
 
 ```toml
 on-window-detected = [
-    {
-        if = 'test %{app-bundle-id} = com.mitchellh.ghostty',
-        run = 'layout tiling'
-    }
+    { if.app-id = 'com.mitchellh.ghostty', run = 'layout tiling' }
 ]
 ```
+
+Place this at the top level of your AeroSpace config, before any `[section]` header, and keep each entry on a single line since AeroSpace does not accept multi-line inline tables.
 
 If Ghostty tabs are still being rendered as separate windows, try replacing `"layout tiling"` with `"layout floating"`. Note that this will cause the Ghostty window to be floating on initial startup. You can manually unfloat the window (`alt+shift+;` followed by `f` by default).
 
