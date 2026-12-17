@@ -31,16 +31,12 @@ depending on the tiling window manager you are using.
 
 ### Aerospace
 
-```toml
-on-window-detected = [
-    {
-        if = 'test %{app-bundle-id} = com.mitchellh.ghostty',
-        run = 'layout tiling'
-    }
-]
-```
+Aerospace v0.22.0 and later add experimental support for native
+tabs. Enable it in your Aerospace config and restart Aerospace:
 
-If Ghostty tabs are still being rendered as separate windows, try replacing `"layout tiling"` with `"layout floating"`. Note that this will cause the Ghostty window to be floating on initial startup. You can manually unfloat the window (`alt+shift+;` followed by `f` by default).
+```toml
+experimental-native-tabs = true
+```
 
 ### Yabai
 
