@@ -55,6 +55,29 @@ enter after to get a new prompt.
 ## `copy_to_clipboard`
 Copy the selected text to the clipboard.
 
+Valid values:
+
+  - `plain`
+
+    Copy the selection as plain text only.
+
+  - `vt`
+
+    Copy the selection as plain text, preserving terminal escape
+    sequences (such as colors and styles).
+
+  - `html`
+
+    Copy the selection as HTML, preserving colors and styles as
+    HTML markup.
+
+  - `mixed` (default)
+
+    Place multiple representations on the clipboard at once
+    (e.g. plain text and HTML), each tagged with its content type
+    so the receiving OS or application can pick the most appropriate
+    representation when pasting.
+
 ## `paste_from_clipboard`
 Paste the contents of the default clipboard.
 
@@ -105,6 +128,8 @@ changes the search terms.
 ## `navigate_search`
 Navigate the search results. If there is no active search, this
 is not performed.
+
+Valid values: `previous`, `next`.
 
 ## `start_search`
 Start a search if it isn't started already. This doesn't set any
@@ -266,6 +291,9 @@ the first tab in the list. Likewise, `move_tab:-1` moves the tab one
 position backwards, and if it was the first tab, then it will become
 the last tab.
 
+## `move_tab_to_new_window`
+Move a tab to a new window.
+
 ## `toggle_tab_overview`
 Toggle the tab overview.
 
@@ -281,6 +309,13 @@ Change the title of the current tab via a pop-up prompt. The
 title set via this prompt overrides any title set by the terminal
 and persists across focus changes within the tab.
 
+## `prompt_window_title`
+Change the title of the current window via a pop-up prompt. The
+title set via this prompt overrides any title set by the terminal
+and persists across focus changes within the tab.
+
+Only implemented on Linux.
+
 ## `set_surface_title`
 Set the title for the current focused surface.
 
@@ -290,6 +325,13 @@ If the title is empty, the surface title is reset to an empty title.
 Set the title for the current focused tab.
 
 If the title is empty, the tab title override is cleared.
+
+## `set_window_title`
+Set the title for the current focused window.
+
+If the title is empty, the tab title override is cleared.
+
+Only implement on Linux.
 
 ## `new_split`
 Create a new split in the specified direction.
@@ -365,11 +407,13 @@ Settings > Accessibility > Typing. Other platforms are as of now
 untested.
 
 ## `open_config`
-Open the configuration file in the default OS editor.
+Open the configuration file in an editor.
 
-If your default OS editor isn't configured then this will fail.
-Currently, any failures to open the configuration will show up only in
-the logs.
+* `os_open`: Use the OS's default editor to edit the configuration file.
+  This is the default action. (Available since 1.4.0)
+* `new_window`: Launch the editor specified in `$EDITOR` or `$VISUAL` in
+  a new Ghostty window to edit the configuration file. GTK only. (Available
+  since 1.4.0.)
 
 ## `reload_config`
 Reload the configuration.
@@ -378,6 +422,23 @@ The exact meaning depends on the app runtime in use, but this usually
 involves re-reading the configuration file and applying any changes
 Note that not all changes can be applied at runtime.
 
+## `set_window_theme`
+Set the application window theme for this session.
+
+This does not modify the configuration. The selected theme remains in
+effect across configuration reloads, including changes to `window-theme`,
+until another `set_window_theme` action or the application restarts.
+
+Valid values:
+
+  * `config` - Return to the configured `window-theme`.
+  * `system` - Use the system theme.
+  * `light` - Use the light theme.
+  * `dark` - Use the dark theme.
+
+On macOS, the `transparent` and `tabs` values of `macos-titlebar-style`
+match the titlebar to the terminal background color instead.
+
 ## `close_surface`
 Close the current "surface", whether that is a window, tab, split, etc.
 
@@ -385,10 +446,21 @@ This might trigger a close confirmation popup, depending on the value
 of the `confirm-close-surface` configuration setting.
 
 ## `close_tab`
-Close the current tab and all splits therein, close all other tabs, or
-close every tab to the right of the current one depending on the mode.
+Close the specified tabs and all splits therein.
 
-If the mode is not specified, defaults to closing the current tab.
+Valid values:
+
+  - `this` (default)
+
+    Close the current tab and all splits within it.
+
+  - `other`
+
+    Close every tab in the current window except the current tab.
+
+  - `right`
+
+    Close every tab to the right of the current tab.
 
 This might trigger a close confirmation popup, depending on the value
 of the `confirm-close-surface` configuration setting.
@@ -409,8 +481,8 @@ instead.
 ## `toggle_maximize`
 Maximize or unmaximize the current window.
 
-This has no effect on macOS as it does not have the concept of
-maximized windows.
+On macOS, this zooms the window, which is the closest equivalent
+since macOS has no concept of a maximized window.
 
 ## `toggle_fullscreen`
 Fullscreen or unfullscreen the current window.
@@ -528,8 +600,6 @@ This does nothing when `background-opacity` is set to 1 or above.
 
 When `background-opacity` is less than 1, this action will either make
 the window transparent or not depending on its current transparency state.
-
-Only implemented on macOS.
 
 ## `check_for_updates`
 Check for updates.

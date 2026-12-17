@@ -723,13 +723,13 @@ Multi-codepoint sequences (e.g. emoji) are not supported.
 The null character (U+0000) is always treated as a boundary and does not
 need to be included in this configuration.
 
-Default: `` \t'"│`|:;,()[]{}<>$ ``
+Default: ``\t '"│`|:;,()[]{}<>$``
 
 To add or remove specific characters, you can set this to a custom value.
 For example, to treat semicolons as part of words:
 
 ```
-selection-word-chars = " \t'\"│`|:,()[]{}<>$"
+selection-word-chars = "\t '\"│`|:,()[]{}<>$"
 ```
 
 Available since: 1.3.0
@@ -887,10 +887,10 @@ background color.
 Enables the ability to move the cursor at prompts by clicking on a
 location in the prompt text.
 
-This feature requires shell integration, specifically prompt marking
-via `OSC 133`. Some shells like Fish (v4) and Nu (0.111+) natively
-support this while others may require additional configuration or
-Ghostty's shell integration features to be enabled.
+This feature requires prompt marking via `OSC 133`. Some shells like Fish
+(v4.1+) and Nu (0.111+) natively support this while others may require
+additional configuration or Ghostty's shell integration features to be
+enabled.
 
 Depending on the shell, this works either by translating your click
 position into a series of synthetic arrow key movements or by sending
@@ -1028,29 +1028,15 @@ can be set to use the native macOS glass effects:
 If the macOS values are set, then this implies `background-blur = true`
 on non-macOS platforms.
 
-Supported on macOS and on some Linux desktop environments, including:
+On Linux, the exact blur intensity is ignored and any positive integer
+or `true` value will enable background blur. On Wayland, Ghostty uses
+the [`ext-background-effect-v1`](https://wayland.app/protocols/ext-background-effect-v1)
+protocol to enable the blur effect, but this is not always supported
+on all compositors. Check the documentation of your compositor or
+desktop environment for blur support and how to configure it.
 
-  * KDE Plasma (Wayland and X11)
-
-<Warning>
- the exact blur intensity is _ignored_ under KDE Plasma, and setting
-this setting to either `true` or any positive blur intensity value would
-achieve the same effect. The reason is that KWin, the window compositor
-powering Plasma, only has one global blur setting and does not allow
-applications to specify individual blur settings.
-</Warning>
-
-To configure KWin's global blur setting, open System Settings and go to
-"Apps & Windows" > "Window Management" > "Desktop Effects" and select the
-"Blur" plugin. If disabled, enable it by ticking the checkbox to the left.
-Then click on the "Configure" button and there will be two sliders that
-allow you to set background blur and noise intensities for all apps,
-including Ghostty.
-
-All other Linux desktop environments are as of now unsupported. Users may
-need to set environment-specific settings and/or install third-party plugins
-in order to support background blur, as there isn't a unified interface for
-doing so.
+On X11, blur can only be enabled when using the KWin compositor
+as a part of KDE Plasma.
 
 ## `unfocused-split-opacity`
 
@@ -1370,7 +1356,7 @@ On Linux, this must be paired with a non-zero exit code. On macOS, we allow
 any exit code because of the way shell processes are launched via the login
 command.
 
-## `scrollback-limit`
+## `scrollback-limit-bytes`
 
 The size of the scrollback buffer in bytes. This also includes the active
 screen. No matter what this is set to, enough memory will always be
@@ -1380,17 +1366,71 @@ the scrollback.
 When this limit is reached, the oldest lines are removed from the
 scrollback.
 
-Scrollback currently exists completely in memory. This means that the
-larger this value, the larger potential memory usage. Scrollback is
-allocated lazily up to this limit, so if you set this to a very large
-value, it will not immediately consume a lot of memory.
+Scrollback is stored in memory and allocated lazily up to this limit, so
+setting a very large limit does not immediately consume that amount of
+memory. On supported systems with scrollback compression enabled, Ghostty
+attempts to compress fully historical pages which are not currently visible
+while the terminal is idle. This can reduce physical memory usage, depending
+on the contents of the scrollback.
+
+This limit always measures the uncompressed logical size of the terminal
+pages. Compression does not allow Ghostty to retain more history than the
+configured limit. Accessing compressed history restores it transparently
+and may increase the terminal's physical memory usage again.
 
 This size is per terminal surface, not for the entire application.
 
-It is not currently possible to set an unlimited scrollback buffer.
-This is a future planned feature.
+A separate maximum can be set with `scrollback-limit-lines`; if both limits
+are set, then the first one reached will determine when scrollback is
+removed.
+
+The default is 50 MB. Set this to `unlimited` to remove the byte limit.
 
 This can be changed at runtime but will only affect new terminal surfaces.
+
+## `scrollback-limit-lines`
+
+The maximum number of lines of scrollback to retain. This excludes
+the active screen. Soft-wrapped lines count as multiple lines.
+
+This limit is an estimate. Internally, Ghostty will only trim lines
+up to the minimum allocation unit that is used internally (called a
+"page"). The size of a page depends on how many styles, graphemes, etc.
+take up the screen. In practice, this can be anywhere from a handful to
+a couple hundred lines. Importantly, memory is capped either way.
+This means that the actual limited lines will likely be slightly
+higher in practice.
+
+The default is `unlimited`. A separate maximum can be set with
+`scrollback-limit-bytes`; if both limits are set, then the first one reached
+will determine when scrollback is removed.
+
+This can be changed at runtime but will only affect new terminal surfaces.
+
+## `scrollback-compression`
+
+Whether to compress scrollback pages while the terminal is idle.
+
+Ghostty does its best to only compress when idle and decompress
+as needed. This means that compression doesn't lower IO throughput.
+We recommend you keep it on.
+
+The scrollback limit remains an uncompressed logical limit regardless of
+this setting, so disabling compression can increase physical memory usage
+but does not change how much history is retained.
+
+Text-heavy terminal history generally compresses to approximately 10% to
+30% of its uncompressed page memory, corresponding to a 70% to 90% reduction
+in physical memory for pages which are compressed. Compression savings are
+content-dependent.
+
+Note that the way Ghostty works is that we compress and discard the
+physical/resident memory but we retain virtual mappings. You will not
+see a decrease in virtual memory usage, but you will see a decrease
+in physical/memory usage.
+
+Changing this at runtime affects future compression work. Pages which are
+already compressed remain compressed until their contents are accessed.
 
 ## `scrollbar`
 
@@ -1401,9 +1441,9 @@ The default value is `system`.
 Valid values:
 
   * `system` - Respect the system settings for when to show scrollbars.
-    For example, on macOS, this will respect the "Scrollbar behavior"
-    system setting which by default usually only shows scrollbars while
-    actively scrolling or hovering the gutter.
+    On macOS, we only show scrollbars while actively scrolling or hovering
+    the gutter. If the system setting is set to "Always", the scrollbar
+    will be shown when the mouse is over the gutter area.
 
   * `never` - Never show a scrollbar. You can still scroll using the mouse,
     keybind actions, etc. but you will not have a visual UI widget showing
@@ -1432,6 +1472,15 @@ the linked URL.
 
 The URL matcher is always lowest priority of any configured links (see
 `link`). If you want to customize URL matching, use `link` and disable this.
+
+## `link-osc8`
+
+Enable hyperlinks created with the OSC 8 escape sequence. When disabled,
+OSC 8 hyperlinks are not highlighted, previewed, copied, or opened.
+
+This does not affect URL matching controlled by `link-url`.
+
+Available since: 1.4.0
 
 ## `link-previews`
 
@@ -1772,10 +1821,6 @@ Multiple prefixes can be specified. For example,
 `global:unconsumed:ctrl+a=reload_config` will make the keybind global
 and not consume the input to reload the config.
 
-<Note>
- `global:` is only supported on macOS and certain Linux platforms.
-</Note>
-
 On macOS, this feature requires accessibility permissions to be granted
 to Ghostty. When a `global:` keybind is specified and Ghostty is launched
 or reloaded, Ghostty will attempt to request these permissions.
@@ -1783,24 +1828,42 @@ If the permissions are not granted, the keybind will not work. On macOS,
 you can find these permissions in System Preferences -> Privacy & Security
 -> Accessibility.
 
-On Linux, you need a desktop environment that implements the
-[Global Shortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html)
-protocol as a part of its XDG desktop protocol implementation.
-Desktop environments that are known to support (or not support)
-global shortcuts include:
+Since Ghostty 1.4.0, global shortcuts on Linux are primarily supported
+through the [`vicinae-hotkey-v1`](https://github.com/vicinaehq/vicinae-wayland-protocols/tree/main/staging/vicinae-hotkey)
+protocol, available out-of-the-box with the following Wayland compositors
+and desktop environments:
 
- - Users using KDE Plasma (since [5.27](https://kde.org/announcements/plasma/5/5.27.0/#wayland))
-   and GNOME (since [48](https://release.gnome.org/48/#and-thats-not-all)) should be able
-   to use global shortcuts with little to no configuration.
+  - Hyprland since version 0.56.0
 
- - Some manual configuration is required on Hyprland. Consult the steps
-   outlined on the [Hyprland Wiki](https://wiki.hyprland.org/Configuring/Binds/#dbus-global-shortcuts)
-   to set up global shortcuts correctly.
-   (Important: [`xdg-desktop-portal-hyprland`](https://wiki.hyprland.org/Hypr-Ecosystem/xdg-desktop-portal-hyprland/)
-   must also be installed!)
+On X11 or when your Wayland compositor/desktop environment does not
+support `vicinae-hotkey-v1`, the much more widely-used
+[XDG Global Shortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html)
+protocol is used instead.
 
- - Notably, global shortcuts have not been implemented on wlroots-based
-   compositors like Sway (see [upstream issue](https://github.com/emersion/xdg-desktop-portal-wlr/issues/240)).
+<Note>
+ XDG Global Shortcuts rely on a functional XDG Desktop Portal
+implementation **that is designed to be used with your desktop environment
+or compositor**. Please make sure that you have the correct one installed.
+</Note>
+
+Desktop environments that are known to support the XDG Global Shortcuts
+protocol include:
+
+ - KDE Plasma since [5.27](https://kde.org/announcements/plasma/5/5.27.0/#wayland)
+   with `xdg-desktop-portal-kde` installed
+
+ - GNOME since [48](https://release.gnome.org/48/#and-thats-not-all) with
+   `xdg-desktop-portal-gnome` installed
+
+ - Hyprland before version 0.56.0, with `xdg-desktop-portal-hyprland`
+   installed. **Some manual configuration is required.** Consult the steps
+   outlined on the [Hyprland Wiki](https://wiki.hypr.land/Configuring/Basics/Binds/#dbus-global-shortcuts)
+   to set up D-Bus-based global shortcuts correctly.
+
+Desktop environments and compositors that don't implement either protocol
+do not support global shortcuts, like wlroots-based compositors e.g. Sway
+(see [upstream issue](https://github.com/emersion/xdg-desktop-portal-wlr/issues/240))
+and COSMIC.
 
 ## Chained Actions
 
@@ -1996,6 +2059,15 @@ apply. The other padding is applied first and may affect how many grid cells
 actually exist, and this is applied last in order to balance the padding
 given a certain viewport size and grid cell size.
 
+Valid values are:
+
+* `false` - No balancing is applied.
+* `true` - Balance the padding, but cap the top padding to avoid
+  excessive space above the first row. Any excess is shifted to the
+  bottom.
+* `equal` - Balance the padding equally on all sides without any
+  top-padding cap. (Available since: 1.4.0)
+
 ## `window-padding-color`
 
 The color of the padding area of the window. Valid values are:
@@ -2151,7 +2223,9 @@ The theme to use for the windows. Valid values:
   * `light` - Use the light theme regardless of system theme.
   * `dark` - Use the dark theme regardless of system theme.
   * `ghostty` - Use the background and foreground colors specified in the
-    Ghostty configuration. This is only supported on Linux builds.
+    Ghostty configuration. If the "theme" configuration has separate light
+    and dark themes, light or dark mode follows the system theme. This is
+    only supported on Linux builds.
 
 On macOS, if `macos-titlebar-style` is `tabs` or `transparent`, the window theme will be
 automatically set based on the luminosity of the terminal background color.
@@ -2281,6 +2355,27 @@ The position where new tabs are created. Valid values:
 
   * `end` - Insert the new tab at the end of the tab list.
 
+## `window-close-tab-focus`
+
+Which tab to focus after the currently focused tab is closed.
+
+Valid values:
+
+  * `right` - Focus the tab to the right of the closed tab. This is the
+    default.
+
+  * `left` - Focus the tab to the left of the closed tab.
+
+Left and right refer to the tab bar as displayed, so they keep their
+meaning in right-to-left locales where the tab bar is mirrored.
+
+If the closed tab is on the far edge in the chosen direction (the
+leftmost tab with `left`, or the rightmost tab with `right`), focus
+falls back to the only available neighbor. Closing a tab that is not
+currently focused never changes which tab is focused.
+
+Available since: 1.5.0
+
 ## `window-show-tab-bar`
 
 Whether to show the tab bar.
@@ -2320,6 +2415,34 @@ window-theme is set to ghostty. Currently only supported in the GTK app
 runtime.
 
 Specified as either hex (`#RRGGBB` or `RRGGBB`) or a named X11 color.
+
+## `drag-handle`
+
+Controls when drag handles are shown over splits,
+allowing splits to be rearranged with mouse controls.
+
+Valid values:
+
+ - `always`
+
+   Always display the drag handle, even when there's only one split.
+
+ - `auto` *(default)*
+
+   Automatically show and hide the drag handle.
+
+   On Linux, the handle is only shown when there are two or
+   more splits present.
+
+   On macOS, the handle is only hidden when there's one split
+   in **fullscreen** mode, otherwise it's shown when hovered.
+
+ - `never`
+
+   Never show the drag handle. Splits then cannot be rearranged with
+   mouse controls.
+
+Available since: 1.4.0.
 
 ## `resize-overlay`
 
@@ -2408,6 +2531,33 @@ Valid values are:
   * `deny`
 
 
+## `clipboard-write-limit-bytes`
+
+The maximum size in bytes of a single clipboard write by a program
+running in the terminal via the Kitty clipboard protocol (OSC 5522).
+This doesn't apply to OSC 52, which is limited by the maximum length
+of an escape sequence hardcoded into Ghostty for now.
+
+Data beyond the limit fails the entire write with an `EFBIG` status,
+discards the transaction, and leaves the clipboard untouched. Later
+write-related packets are ignored until a new write begins.
+
+The data is buffered in memory while the write is in progress, so
+this limit bounds how much memory a program can make Ghostty
+allocate per write. A future improvement will attempt to spool large
+writes to disk.
+
+The default is 64 MiB, the minimum a conforming implementation must
+accept. Set this to `unlimited` to remove the limit, allowing writes
+bounded only by available memory. A value of `0` rejects every non-empty
+write. To reject clipboard writes entirely, use `clipboard-write = deny`
+instead.
+
+This can be changed at runtime and applies to writes that begin
+after the change.
+
+Available since: 1.4.0
+
 ## `clipboard-trim-trailing-spaces`
 
 Trims trailing whitespace on data that is copied to the clipboard. This does
@@ -2419,7 +2569,7 @@ Completely blank lines always have their whitespace trimmed.
 
 Require confirmation before pasting text that appears unsafe. This helps
 prevent a "copy/paste attack" where a user may accidentally execute unsafe
-commands by pasting text with newlines.
+commands by pasting text with newlines or carriage returns.
 
 ## `clipboard-paste-bracketed-safe`
 
@@ -2454,17 +2604,29 @@ limit per surface is double.
 
 ## `copy-on-select`
 
-Whether to automatically copy selected text to the clipboard. `true`
-will prefer to copy to the selection clipboard, otherwise it will copy to
-the system clipboard.
+Whether to automatically copy selected text to the clipboard.
 
-The value `clipboard` will always copy text to the selection clipboard
-as well as the system clipboard.
+Valid values:
 
-Middle-click paste will always use the selection clipboard. Middle-click
-paste is always enabled even if this is `false`.
+* `none` - Do not copy selected text automatically.
 
-The default value is true on Linux and macOS.
+* `primary` - Copy to the selection clipboard only. On Linux this is the
+  primary selection that middle-click pastes. On macOS this is a separate
+  pasteboard private to Ghostty that the `paste_from_selection` action
+  (Paste Selection in the Edit menu) reads, so selecting text does not
+  replace the contents of the system clipboard. (Available since: 1.4.0)
+
+* `clipboard` - Copy text to the system clipboard only. Before 1.4.0 this
+  value copied to the selection clipboard as well; use `both` for that.
+
+* `both` - Copy to both the selection clipboard and the system clipboard.
+  (Available since: 1.4.0)
+
+For backward compatibility and convenience, a value of `true` is the same
+as `primary` on Linux, FreeBSD, and macOS and `clipboard` elsewhere, and
+`false` is an alias for `none`.
+
+The default value is `primary` on Linux and macOS and `none` otherwise.
 
 ## `right-click-action`
 
@@ -2479,6 +2641,18 @@ Valid values:
   * `ignore` - Do nothing, ignore the right-click.
 
 The default value is `context-menu`.
+
+## `middle-click-action`
+
+The action to take when the user middle-clicks on the terminal surface.
+
+Valid values:
+  * `primary-paste` - Paste from the selection clipboard on Linux.
+     Does nothing on macOS.
+  * `clipboard-paste` - Paste from the system clipboard.
+  * `ignore` - Do nothing, ignore the middle click.
+
+The default value is `primary-paste`.
 
 ## `click-repeat-interval`
 
@@ -2759,7 +2933,15 @@ Valid values are:
 The default value is `main` because this is the recommended screen
 by the operating system.
 
-Only implemented on macOS.
+On macOS, `macos-menu-bar` uses the screen containing the menu bar.
+On Linux/Wayland, `macos-menu-bar` is treated as equivalent to `main`.
+
+<Note>
+ On Linux, there is no universal concept of a "primary" monitor.
+Ghostty uses the compositor-reported primary output when available and
+falls back to the first monitor reported by GDK if no primary output can
+be resolved.
+</Note>
 
 ## `quick-terminal-animation-duration`
 
@@ -2889,10 +3071,9 @@ Available features:
     (Available since: 1.2.0)
 
   * `ssh-terminfo` - Enable automatic terminfo installation on remote hosts.
-    Attempts to install Ghostty's terminfo entry using `infocmp` and `tic` when
-    connecting to hosts that lack it. Requires `infocmp` to be available locally
-    and `tic` to be available on remote hosts. Once terminfo is installed on a
-    remote host, it will be automatically "cached" to avoid repeat installations.
+    Attempts to install Ghostty's embedded terminfo entry using `tic` on local
+    cache misses. Requires `tic` to be available on remote hosts. Successful
+    installations are cached locally to avoid repeat installations.
     If desired, the `+ssh-cache` CLI action can be used to manage the installation
     cache manually using various arguments.
     (Available since: 1.2.0)
@@ -2933,9 +3114,16 @@ command-palette-entry = title:Focus Split: Right,description:"Focus the split to
 command-palette-entry = title:"Ghostty",description:"Add a little Ghostty to your terminal.",action:"text:\xf0\x9f\x91\xbb"
 ```
 
+There are some additional special values that can be specified for
+command-palette-entry:
+
+  * `command-palette-entry=clear` will clear all command entries. Warning: this
+    removes ALL entries up to this point, including the default
+    entries. Available since: 1.4.0
+
 By default, the command palette is preloaded with most actions that might
 be useful in an interactive setting yet do not have easily accessible or
-memorizable shortcuts. The default entries can be cleared by setting this
+memorizable shortcuts. The default entries can be restored by setting this
 setting to an empty value:
 
 ```ini
@@ -2972,6 +3160,79 @@ application. This is not a common feature and is not recommended
 to be enabled. This will not be documented further because
 if you know you need KAM, you know. If you don't know if you
 need KAM, you don't need it.
+
+## `vt-window-resize-allowed`
+
+If true, allows the running program to resize the window using the
+xterm `CSI 8 ; rows ; columns t` escape sequence. If a parameter is zero
+or omitted, the current size of that dimension is kept. Sizes smaller
+than 40 columns by 10 rows are raised to that size so that a program
+can't shrink the window to hide its output.
+
+The request is ignored if the terminal is in a split, in a window with
+multiple tabs, or the quick terminal, or if the window manager controls
+the window size, such as when it is fullscreen, maximized, or tiled.
+Sizes larger than the screen are clamped to the screen.
+
+This is disabled by default because it lets any program, including one
+running on a remote machine, change the size of your window.
+
+Available since: 1.4.0
+
+## `vt-xt-checksum-report`
+
+Enables or disables checksum reporting (DECRQCRA, `CSI Pi ; Pg ; Pt ;
+Pl ; Pb ; Pr * y`). This escape sequence allows the running program to
+ask for a checksum of an area of the screen. Terminal test suites use it
+to check what is on the screen.
+
+This is disabled by default because a program can ask for the checksum of
+one cell at a time and so read back everything on the screen, including
+the output of other programs.
+
+While this is disabled, XTCHECKSUM (`CSI Ps # y`), which changes how the
+checksum is calculated, is ignored as well.
+
+Available since: 1.4.0
+
+## `vt-xt-checksum-extension`
+
+How the checksum reported for DECRQCRA (see `vt-xt-checksum-report`) is
+calculated. This is the calculation used after a reset, like xterm's
+`checksumExtension` resource. A running program can change it with
+XTCHECKSUM (`CSI Ps # y`) until the next reset. The default is the
+calculation of a real DEC terminal.
+
+Valid values are:
+
+  * `negate` - Report the negated sum, as DEC terminals do.
+
+  * `attributes` - Add bold, underline, blink, inverse, invisible, and
+    protected attributes to the value of each cell.
+
+  * `trim` - Omit plain spaces other than the first cell of the area.
+
+  * `undrawn` - Count cells that were never written to as spaces
+    instead of skipping them.
+
+  * `full` - Use the full codepoint of each cell instead of the DEC
+    8-bit value.
+
+Prefix a value with `no-` to disable it. For example, esctest expects
+`no-negate,no-attributes,no-trim,full` when run with `--xterm-checksum`,
+which is xterm's `checksumExtension: 23`.
+
+The bits of xterm's resource are described in its
+[man page](https://github.com/ThomasDickey/xterm-snapshots/blob/xterm-411/xterm.man#L2870-L2896)
+and its [control sequence documentation](https://github.com/ThomasDickey/xterm-snapshots/blob/xterm-411/ctlseqs.ms#L2562-L2569),
+but where those disagree with xterm's
+[implementation](https://github.com/ThomasDickey/xterm-snapshots/blob/xterm-411/screen.c#L3162-L3290),
+Ghostty follows the implementation. The documentation describes bit 3
+as omitting cells that were never written to, but xterm skips those
+cells by default and counts them as spaces with the bit set, which is
+`undrawn` here. It also lists a bit 5 that xterm doesn't implement.
+
+Available since: 1.4.0
 
 ## `custom-shader`
 
@@ -3706,6 +3967,14 @@ tabs. Alternatively, you can use the `toggle_tab_overview` action in a
 keybind if your window doesn't have a title bar, or you can switch tabs
 with keybinds.
 
+## `gtk-tabs-inverted`
+
+If true, the close button of each tab is shown at the start of the tab
+(the left, in left-to-right languages) and the tab's icon at the end.
+This applies to both the tab bar and the tab overview. GTK only.
+
+Available since: 1.4.0
+
 ## `gtk-titlebar-hide-when-maximized`
 
 If this is `true`, the titlebar will be hidden when the window is maximized,
@@ -3746,6 +4015,15 @@ If `true` (default), then the Ghostty GTK tabs will be "wide." Wide tabs
 are the new typical Gnome style where tabs fill their available space.
 If you set this to `false` then tabs will only take up space they need,
 which is the old style.
+
+## `gtk-horizontal-tab-scroll`
+
+If `true` (default), then two-finger horizontal scrolling on a touchpad
+will switch between tabs. Scrolling left goes to the next tab and
+scrolling right goes to the previous tab. Set this to `false` to
+disable this behavior.
+
+Available since 1.4.0.
 
 ## `gtk-custom-css`
 
@@ -3886,13 +4164,3 @@ Changing this value at runtime works after a small delay.
 The release channel to use for auto-updates.
 
 The default value of this matches the release channel of the currently
-running Ghostty version. If you download a pre-release version of Ghostty
-then this will be set to `tip` and you will receive pre-release updates.
-If you download a stable version of Ghostty then this will be set to
-`stable` and you will receive stable updates.
-
-Valid values are:
-
- * `stable` - Stable, tagged releases such as "1.0.0".
- * `tip` - Pre-release versions generated from each commit to the
-   main branch. This is the version that was in use during private
